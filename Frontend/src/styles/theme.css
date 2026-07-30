@@ -1,0 +1,14 @@
+@import url("https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap");
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  background:
+    radial-gradient(circle at 10% 0%, #d4efe4 0, transparent 24%),
+    radial-gradient(circle at 95% 8%, #f8decb 0, transparent 22%),
+    linear-gradient(180deg, #f9fcf9 0%, #f4f7f3 100%);
+}

@@ -1,0 +1,21 @@
+deal_id,deal_name,amount,stage,created_at,closed_at,owner,region
+D-1001,Acme Expansion,125000,Won,2026-01-05,2026-02-14,Aarav Mehta,North
+D-1002,Zenith Renewal,48000,Lost,2026-01-12,2026-03-03,Riya Sharma,West
+D-1003,Orion New Logo,76000,Negotiation,2026-02-01,,Neha Kapoor,South
+D-1004,Atlas Upgrade,92000,Proposal,2026-02-10,,Karan Singh,East
+D-1005,Phoenix Enterprise,210000,Won,2026-02-15,2026-04-21,Aarav Mehta,North
+D-1006,Delta SMB Bundle,18500,Discovery,2026-03-01,,Riya Sharma,West
+D-1007,Meridian Platform,134000,Negotiation,2026-03-05,,Neha Kapoor,South
+D-1008,Summit Cross-Sell,56000,Proposal,2026-03-09,,Karan Singh,East
+D-1009,Vertex Migration,99000,Won,2026-03-12,2026-05-02,Aarav Mehta,North
+D-1010,Nova Pilot,27000,Lost,2026-03-20,2026-04-18,Riya Sharma,West
+D-1011,Helios Security Add-on,64000,Discovery,2026-04-01,,Neha Kapoor,South
+D-1012,Crest Data Suite,115000,Proposal,2026-04-06,,Karan Singh,East
+D-1013,BluePeak Consolidation,153000,Negotiation,2026-04-14,,Aarav Mehta,North
+D-1014,Cloudline Regional Rollout,88000,Won,2026-04-18,2026-06-11,Riya Sharma,West
+D-1015,IronGate Compliance,47000,Discovery,2026-04-23,,Neha Kapoor,South
+D-1016,Northwind Integration,73000,Lost,2026-05-02,2026-06-02,Karan Singh,East
+D-1017,Everest Mobility,54000,Proposal,2026-05-08,,Aarav Mehta,North
+D-1018,Omega Retail Rollout,101000,Negotiation,2026-05-15,,Riya Sharma,West
+D-1019,Terra Logistics Suite,69000,Won,2026-05-19,2026-07-03,Neha Kapoor,South
+D-1020,Quasar Ops Modernization,128000,Discovery,2026-06-01,,Karan Singh,East
