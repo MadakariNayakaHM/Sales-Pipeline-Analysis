@@ -1,361 +1,256 @@
-# Backend Plan
+# Aggroso Backend
 
-## Goal
-Build a deterministic analytics backend for Option B that satisfies every assignment requirement and keeps AI strictly in planning and interpretation roles.
+Node.js/Express API for the **Retrospective Analytics Workbench** — a deterministic sales pipeline analytics backend where AI is used only for planning (proposals) and interpretation, never for numerical calculations.
 
-## Scope Lock
-This plan supports one dataset family: Sales Pipeline Activity.
+## Tech Stack
+
+| Layer | Technology |
+| --- | --- |
+| Runtime | Node.js |
+| Framework | Express 4 |
+| Database | MongoDB via Mongoose 8 |
+| Auth | JWT (`jsonwebtoken`) + bcrypt password hashing |
+| AI providers | Groq, OpenAI, Anthropic (configurable via env) |
+| Testing | Node.js built-in test runner |
+
+## Project Structure
+
+```
+Backend/
+├── .env.example
+├── FLOW.md                      # Detailed end-to-end workflow doc
+├── package.json
+├── sample-data/
+│   └── sales_pipeline_sample.csv
+├── scripts/
+│   └── smoke_reupload.js
+├── src/
+│   ├── server.js                # Entry point
+│   ├── app.js                   # Express app, CORS, route mounting
+│   ├── config/
+│   │   └── db.js                # MongoDB connection
+│   ├── middleware/
+│   │   └── auth.js              # JWT requireAuth middleware
+│   ├── routes/
+│   │   ├── auth.js
+│   │   ├── datasets.js
+│   │   └── analysis.js
+│   ├── controllers/
+│   │   ├── authController.js
+│   │   ├── datasetController.js
+│   │   └── analysisController.js
+│   ├── models/
+│   │   ├── User.js
+│   │   ├── Dataset.js
+│   │   ├── Deal.js
+│   │   ├── DatasetProfile.js
+│   │   ├── DatasetIssue.js
+│   │   ├── AnalysisProposal.js
+│   │   └── AnalysisSession.js
+│   ├── services/
+│   │   ├── analyticsEngine.js   # Deterministic calculators (no AI)
+│   │   ├── agentService.js      # AI proposal + interpretation + copilot
+│   │   └── interpretationService.js
+│   └── utils/
+│       ├── dataContract.js      # Canonical field aliases and normalization
+│       ├── datasetValidation.js # Row-level quality checks
+│       └── stalenessAssessment.js
+└── tests/
+    ├── analyticsEngine.test.js
+    ├── datasetValidation.test.js
+    └── stalenessAssessment.test.js
+```
 
 ## Canonical Data Contract
-Use one canonical contract only: V2.
 
-This contract is aligned to standard CRM sales pipeline structures (Salesforce Opportunity and HubSpot Deal style fields).
+The backend accepts sales pipeline CSV/JSON records and normalizes them to a single canonical schema.
 
-Required fields:
-- deal_id
-- deal_name
-- amount
-- stage
-- owner
-- region
-- created_at
-- closed_at
+**Required fields:** `deal_id`, `deal_name`, `amount`, `stage`, `created_at`, `owner`, `region`
 
-Recommended advanced fields:
-- probability
-- deal_type
-- lead_source
-- loss_reason
-- account_name
+**Optional fields:** `closed_at`
 
-Ingestion alias policy for compatibility with earlier drafts:
-- id -> deal_id
-- value -> amount
-- close_date -> closed_at
-- assigned_to -> owner
+**Stage values (normalized):** `Discovery`, `Proposal`, `Negotiation`, `Won`, `Lost`
 
-Rule: aliases are normalized at ingestion and only canonical field names are stored internally.
-
-Standard pipeline stage policy:
-- Allowed stages: Prospecting, Qualification, Proposal, Negotiation, Closed-Won, Closed-Lost
-- Stage alias normalization can map platform-specific labels to these canonical values.
+Common source column aliases are auto-mapped at ingestion (for example `id` → `deal_id`, `value` → `amount`, `close_date` → `closed_at`). See `src/utils/dataContract.js` for the full alias list.
 
 ## Core Responsibilities
-1. Validate uploaded datasets against the canonical contract.
-2. Detect missing, duplicate, inconsistent, and suspicious records.
-3. Generate dataset profile summaries.
-4. Request analysis proposals from AI and store them as pending approval.
-5. Enforce explicit user approval before analysis execution.
-6. Run all calculations through deterministic backend code only.
-7. Generate evidence-ready outputs for charts and evidence tables.
-8. Request AI interpretation only after deterministic results are produced.
-9. Persist sessions, conclusions, edits, reruns, and version comparisons.
-10. Detect whether old conclusions are supported, stale, or contradicted after dataset updates.
 
-## Data Model Plan
-1. contract_registry
-- contract_id
-- version
-- schema_json
-- enum_definitions
-- validation_policy
-- created_at
+1. Authenticate users and issue JWT tokens.
+2. Ingest datasets, validate rows, and persist quality issues.
+3. Generate dataset profiles (row counts, date ranges, stage distribution, null rates).
+4. Use AI to propose analyses; store proposals as pending until approved.
+5. Run approved analyses through deterministic calculators only.
+6. Generate AI interpretation from calculated results (observations, correlations, hypotheses).
+7. Persist sessions, support save/edit/rerun, and assess conclusion staleness after dataset updates.
 
-2. users
-- user_id
-- full_name
-- email
-- role
-- timezone
-- currency
-- organization_name
-- is_active
-- created_at
-- updated_at
+## Deterministic Analytics
 
-3. datasets
-- dataset_id
-- user_id
-- dataset_type
-- active_contract_version
-- latest_version_id
-- created_at
-- updated_at
+Implemented in `src/services/analyticsEngine.js`:
 
-4. dataset_versions
-- version_id
-- dataset_id
-- source_file_name
-- source_file_hash
-- source_storage_pointer
-- contract_version_used
-- ingestion_aliases_applied
-- validation_summary
-- profile_snapshot
-- created_at
-
-5. dataset_records
-- record_pk
-- dataset_id
-- version_id
-- record_id (maps to deal_id)
-- normalized_record_json
-- row_number
-- quality_flags
-
-6. validation_issues
-- issue_id
-- dataset_id
-- version_id
-- row_number
-- field_name
-- issue_type (missing, duplicate, inconsistent, suspicious, invalid_type, invalid_enum, invalid_date)
-- issue_severity
-- issue_message
-
-7. analysis_proposals
-- proposal_id
-- dataset_id
-- version_id
-- planner_payload
-- required_calculator
-- calculator_params_draft
-- status (pending, approved, rejected, expired)
-- approved_by
-- approved_at
-- rejected_by
-- rejected_at
-- reject_reason
-- locked_params_snapshot
-
-8. analysis_runs
-- run_id
-- proposal_id
-- dataset_id
-- version_id
-- status (queued, running, succeeded, failed)
-- calculator_name
-- calculator_params
-- input_version_hash
-- reproducibility_hash
-- started_at
-- ended_at
-- error_summary
-
-9. analysis_results
-- result_id
-- run_id
-- aggregate_output_json
-- chart_series_json
-- evidence_index (calculation_ids, record_ids)
-- created_at
-
-10. interpretations
-- interpretation_id
-- result_id
-- ai_output_observations
-- ai_output_correlations
-- ai_output_hypotheses
-- ai_assumptions
-- ai_uncertainty_notes
-- evidence_references
-- review_status (approved, edited, rejected)
-- reviewed_by
-- reviewed_at
-- edited_content
-- rejection_reason
-
-11. sessions
-- session_id
-- user_id
-- dataset_id
-- base_version_id
-- selected_periods
-- selected_proposals
-- saved_result_ids
-- saved_interpretation_ids
-- created_at
-- updated_at
-
-12. rerun_history
-- rerun_id
-- session_id
-- prior_result_id
-- new_result_id
-- trigger_type (manual_rerun, dataset_update)
-- created_at
-
-13. staleness_assessments
-- assessment_id
-- session_id
-- prior_result_id
-- current_result_id
-- policy_version
-- metric_deltas
-- evidence_delta_summary
-- status (supported, stale, contradicted)
-- rationale
-- created_at
-
-14. agent_interactions
-- interaction_id
-- task_type
-- request_schema_version
-- response_schema_version
-- prompt_hash
-- response_validation_status
-- latency_ms
-- token_usage
-- correlation_id
-- created_at
-
-15. audit_logs
-- log_id
-- correlation_id
-- user_id
-- event_type
-- resource_type
-- resource_id
-- status
-- metadata
-- created_at
-
-## API Plan
-1. POST /users
-- Create user profile
-
-2. GET /users/:id
-- Fetch user profile and preferences
-
-3. PATCH /users/:id
-- Update user profile and preferences
-
-4. POST /datasets/upload
-- Upload CSV
-- Normalize aliases
-- Validate contract
-- Persist version, records, issues, and profile
-
-5. GET /datasets/:id/profile
-- Return dataset profile, quality summary, and issue counts
-
-6. GET /datasets/:id/issues
-- Return paginated row and field issues
-
-7. POST /analysis/proposals/generate
-- Send schema and profile only to planner AI
-- Store proposals as pending
-
-8. POST /analysis/proposals/:id/approve
-- Record approver and lock params snapshot
-
-9. POST /analysis/proposals/:id/reject
-- Record rejection reason
-
-10. POST /analysis/run
-- Verify proposal approval
-- Create run row
-- Execute deterministic calculator
-- Persist results and evidence index
-
-11. POST /analysis/:resultId/interpret
-- Send calculated results only to insight AI
-- Validate response schema
-- Persist categorized interpretation
-
-12. POST /interpretations/:id/review
-- Save approve, edit, or reject decision
-
-13. POST /sessions
-- Save session snapshot and selected analyses
-
-14. GET /sessions/:id
-- Return full session with results and interpretations
-
-15. GET /sessions/:id/compare
-- Compare selected periods or versions
-
-16. POST /sessions/:id/rerun
-- Re-execute previous approved analysis on selected version
-- Persist rerun history
-
-17. POST /datasets/:id/version
-- Upload updated dataset version
-- Trigger optional stale-check workflow
-
-18. GET /sessions/:id/staleness
-- Return supported or stale or contradicted by prior conclusion
-
-## Deterministic Analytics Modules
-- winRateByDimension
-- stageConversion
-- averageCycleTime
-- pipelineValueByPeriod
-- forecastAccuracy (when probability exists)
+| Analysis type | Calculator | Output |
+| --- | --- | --- |
+| `win_rate_by_owner` | `winRateByDimension(deals, "owner")` | Bar chart + evidence by owner |
+| `win_rate_by_region` | `winRateByDimension(deals, "region")` | Bar chart + evidence by region |
+| `stage_conversion` | `stageConversion(deals)` | Funnel chart + stage conversion rates |
+| `average_cycle_time` | `averageCycleTime(deals)` | Line chart + per-deal cycle days |
 
 Rules:
-- No LLM calls from calculator layer.
-- No randomization.
-- Same input version and params must produce same output.
-- Every result stores reproducibility hash and input version hash.
+- No LLM calls in the calculator layer.
+- Same input produces the same output.
+- Every evidence row includes `calculation_id` and `record_ids`.
 
-## Data Quality Rules
-- Required field presence
-- Duplicate deal_id in same version
-- Invalid enum values
-- Invalid number and date formats
-- Temporal inconsistency, for example closed_at earlier than created_at
-- Suspicious records via deterministic heuristics, for example extreme outlier amount or impossible cycle duration
+## API Reference
 
-## Requirement Traceability
-- Validate uploaded data: /datasets/upload + validation_issues
-- Missing, duplicated, inconsistent, suspicious: validation_issues + profile
-- Generate dataset profile: /datasets/:id/profile
-- AI proposes analyses and explains relevance: /analysis/proposals/generate
-- User approval before run: /analysis/proposals/:id/approve gate
-- Deterministic numerical calculations only: analysis_runs + calculators
-- Charts and evidence tables: analysis_results chart_series_json + evidence_index
-- AI interprets only calculated results: /analysis/:resultId/interpret
-- Separate observations, correlations, hypotheses: interpretations schema
-- Link conclusions to underlying calculations and records: evidence_references + evidence_index
-- Save analysis sessions: /sessions
-- Edit or reject misleading conclusions: /interpretations/:id/review
-- Compare periods: /sessions/:id/compare
-- Upload updated dataset: /datasets/:id/version
-- Rerun previous analysis: /sessions/:id/rerun
-- Check if old conclusion is stale: /sessions/:id/staleness + staleness_assessments
-- Store user details: users model + /users endpoints
+Base path: `/aggroso/api/v1`
 
-## Test Plan
-Unit tests:
-- Contract normalization and alias handling
-- Validation engine and issue classification
-- Deterministic calculators
-- Staleness policy comparator
+Health check (no auth): `GET /health`
 
-Integration tests:
-- upload -> profile -> proposals -> approve -> run -> interpret -> review -> save
-- upload new version -> rerun -> staleness assessment
+### Auth
 
-Contract tests:
-- Backend and AI response schema compatibility
+| Method | Path | Description |
+| --- | --- | --- |
+| POST | `/auth/register` | Create account (`full_name`, `email`, `password`) |
+| POST | `/auth/login` | Sign in, returns JWT |
+| GET | `/auth/me` | Current user profile (requires auth) |
 
-Negative tests:
-- run without approval
-- tampered params after approval
-- malformed AI payload
-- missing evidence references in interpretation
+### Datasets
 
-## Reliability and Logging
-- Correlation IDs across backend and agent calls
-- Structured logs for ingestion, validation, approval, execution, interpretation, session, rerun, staleness
-- Retry and timeout policy for AI calls
-- Strict schema validation and reject-on-fail for AI outputs
+All routes require `Authorization: Bearer <token>`.
 
-## Definition Of Done
-- Canonical contract and alias normalization are implemented and tested
-- Approval gate blocks all unapproved runs
-- Deterministic analytics are reproducible
-- Evidence links support each interpretation claim
-- Session, rerun, compare, and staleness flows are functional
-- Structured logs available for critical workflows
+| Method | Path | Description |
+| --- | --- | --- |
+| POST | `/datasets/ingest` | Ingest records with optional field mapping |
+| POST | `/datasets/:datasetId/reupload` | Upload updated dataset version |
+| GET | `/datasets/:datasetId/profile` | Profile summary and issue counts |
+| GET | `/datasets/:datasetId/issues?limit=100` | Paginated validation issues |
+
+**Ingest body shape:**
+
+```json
+{
+  "dataset_name": "Q1 Pipeline",
+  "source_type": "csv",
+  "records": [{ "deal_id": "D-1", "...": "..." }],
+  "mapping": { "deal_id": "id", "amount": "value" }
+}
+```
+
+### Analysis
+
+| Method | Path | Description |
+| --- | --- | --- |
+| POST | `/analysis/proposals` | Generate AI proposals for a dataset |
+| GET | `/analysis/proposals/:datasetId` | List proposals for dataset |
+| POST | `/analysis/proposals/:proposalId/approve` | Approve proposal (required before run) |
+| POST | `/analysis/proposals/:proposalId/reject` | Reject proposal with reason |
+| POST | `/analysis/run` | Execute approved proposal |
+| GET | `/analysis/sessions` | List sessions (filter by status, dataset, query) |
+| GET | `/analysis/sessions/:sessionId` | Get session with chart, evidence, interpretation |
+| GET | `/analysis/sessions/:sessionId/export` | Export session as CSV |
+| GET | `/analysis/sessions/compare/export` | Export compared sessions |
+| POST | `/analysis/sessions/:sessionId/save` | Mark session as saved |
+| PATCH | `/analysis/sessions/:sessionId/interpretation` | Edit interpretation or finalize decision |
+| POST | `/analysis/sessions/:sessionId/rerun` | Re-run analysis; update prior session staleness |
+| POST | `/analysis/sessions/:sessionId/copilot` | Session-scoped AI copilot Q&A |
+| POST | `/analysis/sessions/:sessionId/finalize-assist` | AI assist for finalize fields (non-verdict) |
+
+**Run body shape:**
+
+```json
+{
+  "proposal_id": "...",
+  "period_current": { "start": "2026-01-01T00:00:00.000Z", "end": "2026-03-31T23:59:59.999Z" },
+  "period_compare": { "start": "2025-10-01T00:00:00.000Z", "end": "2025-12-31T23:59:59.999Z" },
+  "ai_options": { "provider": "groq", "model": "llama-3.3-70b-versatile" }
+}
+```
+
+## Environment Variables
+
+Copy `.env.example` to `.env`:
+
+```env
+PORT=5000
+MONGODB_URI=mongodb+srv://<user>:<pass>@<cluster>/<db>?retryWrites=true&w=majority
+JWT_SECRET=replace_with_a_long_random_secret
+JWT_EXPIRES_IN=7d
+
+# CORS — set to your frontend origin in production
+CORS_ORIGIN=http://localhost:5173
+
+# AI provider (groq | openai | anthropic | custom)
+AI_PROVIDER=groq
+GROQ_API_KEY=
+GROQ_MODEL=llama-3.3-70b-versatile
+GROQ_BASE_URL=https://api.groq.com/openai/v1
+
+OPENAI_API_KEY=
+OPENAI_MODEL=gpt-4o-mini
+
+ANTHROPIC_API_KEY=
+ANTHROPIC_MODEL=claude-3-5-haiku-latest
+```
+
+## Local Development
+
+**Prerequisites:** Node.js 18+, MongoDB instance (local or Atlas).
+
+```bash
+cd Backend
+cp .env.example .env
+# Edit .env with your MongoDB URI, JWT secret, and AI API key
+npm install
+npm run dev
+```
+
+Server starts at [http://localhost:5000](http://localhost:5000).
+
+Verify: `GET http://localhost:5000/health` → `{ "status": "ok" }`
+
+## Scripts
+
+| Command | Description |
+| --- | --- |
+| `npm start` | Start server (production) |
+| `npm run dev` | Start with nodemon (auto-reload) |
+| `npm test` | Run unit tests |
+
+## Testing
+
+```bash
+npm test
+```
+
+Tests cover:
+- Deterministic calculator output (`analyticsEngine.test.js`)
+- Dataset validation rules (`datasetValidation.test.js`)
+- Staleness assessment policy (`stalenessAssessment.test.js`)
+
+Sample smoke script for reupload flow:
+
+```bash
+node scripts/smoke_reupload.js
+```
+
+## Staleness Detection
+
+When a user reuploads an updated dataset and reruns a prior session, the backend compares new vs. previous chart output via `comparePeriods` and `assessStalenessStatus`. Prior saved sessions can be marked:
+
+- **fresh** — Results unchanged
+- **stale** — Metrics shifted but not decisively contradicted
+- **contradicted** — Significant divergence, especially for finalized conclusions
+
+## Production
+
+**Live API:** [https://sales-pipeline-analysis.onrender.com](https://sales-pipeline-analysis.onrender.com)
+
+Deploy to Render (or similar) with:
+- Start command: `npm start`
+- Environment variables from `.env.example`
+- `CORS_ORIGIN` set to your frontend URL (default in code: `https://sales-pipeline-ai-h4qg.onrender.com`)
+
+## Related Documentation
+
+- [FLOW.md](./FLOW.md) — Step-by-step backend workflow from auth to staleness checks
+- [Frontend README](../Frontend/README.md) — UI workflow and API client usage
+- [Project README](../README.md) — Full-stack setup from local to production

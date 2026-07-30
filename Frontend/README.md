@@ -1,106 +1,144 @@
-# UI Plan (Frontend)
+# Aggroso Frontend
 
-## Goal
-Build a usable analytics interface for the Retrospective Analytics Workbench that enforces human review, exposes evidence for every conclusion, and supports session lifecycle actions.
+React single-page application for the **Retrospective Analytics Workbench** — a sales pipeline analytics UI that enforces human approval before analysis runs and keeps AI in planning and interpretation roles only.
 
-## Tech Direction
-- React + Vite
-- Tailwind CSS
-- Recharts (or equivalent charting library)
-- React Query (or equivalent) for API state
-- Router-based multi-page flow
+## Tech Stack
 
-## Required User Flows
-1. Upload dataset file (CSV) and receive validation feedback.
-2. Review dataset profile and quality findings.
-3. Review AI-proposed analyses with rationale.
-4. Approve one analysis before any run is triggered.
-5. View deterministic analysis outputs as charts and evidence tables.
-6. Review AI interpretation separated into observations, correlations, and hypotheses.
-7. Edit or reject misleading conclusions and save approved narrative.
-8. Save session, compare periods, rerun previous analysis.
-9. Upload a new dataset version and view stale/contradicted conclusion status.
+| Layer | Technology |
+| --- | --- |
+| Framework | React 18 |
+| Build tool | Vite 5 |
+| UI | Material UI (MUI) 7 |
+| Charts | Recharts |
+| CSV parsing | PapaParse |
+| Routing shell | React Router DOM (BrowserRouter wrapper; workflow is section-based in `App.jsx`) |
+| Testing | Vitest + Testing Library |
 
-## Page/Module Plan
-1. Dashboard
-- Recent sessions list
-- Dataset versions summary
-- Quick actions: New upload, Resume session
+## Project Structure
 
-2. Upload and Validation Page
-- Drag-drop and file picker
-- Validation result panel with row/field-level errors
-- Quality issue badges: missing, duplicate, inconsistent, suspicious
-- Empty, loading, success, and failure states
+```
+Frontend/
+├── index.html
+├── vite.config.js
+├── package.json
+└── src/
+    ├── main.jsx                 # App bootstrap, MUI theme
+    ├── App.jsx                  # Main workflow orchestration and state
+    ├── lib/
+    │   ├── api.js               # Backend API client
+    │   └── csv.js               # CSV parse + column mapping inference
+    ├── components/
+    │   ├── auth/                # LoginForm, RegisterForm
+    │   ├── dataset/             # UploadPanel, ProfilePanel
+    │   ├── analysis/            # ProposalBoard, WorkspacePanel, AICopilotPanel, etc.
+    │   ├── layout/              # TopNavbar, WorkflowNavigator
+    │   └── common/              # StatusBanner, SectionCard
+    └── styles/
+        └── theme.css
+```
 
-3. Dataset Profile Page
-- Summary cards: row count, date range, stage distribution, null rates
-- Data quality table with filters
-- Link to proposed analyses
+## User Workflow
 
-4. Proposal Board
-- AI proposal cards with:
-  - title
-  - relevance explanation
-  - required fields/calculator label
-  - approve/reject controls
-- Hard gate: run action disabled until explicit approval
+The app guides authenticated users through six workflow sections (enabled progressively as prerequisites are met):
 
-5. Analysis Workspace
-- Chart panel from backend-calculated metrics only
-- Evidence table (records + calculation IDs)
-- Interpretation panel grouped into:
-  - observations
-  - correlations
-  - hypotheses
-- Edit, reject, approve, and save actions for interpretation
+| Section | Component | Purpose |
+| --- | --- | --- |
+| **Login** | `LoginForm` / `RegisterForm` | Register or sign in; JWT stored in `localStorage` as `aggroso_token` |
+| **Upload** | `UploadPanel` | Pick CSV, preview rows, auto-map columns to canonical fields, ingest or reupload |
+| **Profile** | `ProfilePanel` | Review row counts, date range, stage distribution, and quality issue counts |
+| **Proposal** | `ProposalBoard` | Generate AI analysis proposals; approve or reject before any run |
+| **Workspace** | `WorkspacePanel` + `AICopilotPanel` | Run approved analysis, view charts/evidence, edit interpretation, save, rerun |
+| **Finalize** | `FinalizeDecisionPanel` | Record verdict, confidence, owner, and action plan after session is saved |
+| **Sessions** | `SavedSessionsPanel` | Search, compare, export, and reopen saved sessions |
 
-6. Session History and Comparison
-- Session timeline
-- Compare selected periods/versions
-- Rerun previous analysis with current or historical dataset version
-- Staleness indicators for old conclusions
+Workflow navigation is handled by `WorkflowNavigator`. Each section unlocks only when the prior step has produced the required data (for example, Workspace requires an approved proposal or an active session).
 
-## API Contracts Needed by UI
-- POST /datasets/upload
-- GET /datasets/:id/profile
-- GET /datasets/:id/proposals
-- POST /analysis/run (approved proposal only)
-- POST /interpretation/:resultId/review (edit/reject/approve)
-- POST /sessions
-- GET /sessions/:id
-- POST /sessions/:id/rerun
-- POST /datasets/:id/version
-- GET /sessions/:id/staleness
+## Key Design Rules
 
-## Requirement Coverage Mapping
-- Validate uploaded data: Upload and Validation page
-- Missing/duplicate/inconsistent/suspicious records: Quality issue panel
-- Generate dataset profile: Dataset Profile page
-- AI proposes analyses + relevance: Proposal Board
-- User approval before run: Proposal gate and disabled run controls
-- Deterministic calculations only: Render backend numerical outputs only
-- Charts + evidence tables: Analysis Workspace
-- AI interprets calculated results only: Interpretation panel tied to result ID
-- Distinguish observation/correlation/hypothesis: Structured sectioned UI
-- Connect conclusions to records/calculations: Evidence links in each claim
-- Save sessions: Session save flow
-- Edit/reject misleading conclusions: Interpretation review actions
-- Compare periods: Session comparison module
-- Upload updated dataset: Version upload flow
-- Rerun previous analysis: Rerun action
-- Check staleness after updates: Staleness status and diff summary
+1. **No client-side analytics** — Charts and evidence tables render backend-calculated metrics only.
+2. **Approval gate** — Analysis cannot run until a proposal is explicitly approved.
+3. **Structured interpretation** — Observations, correlations, and hypotheses are shown and edited separately.
+4. **Configurable AI provider** — Users can select Groq, OpenAI, Anthropic, or Custom model settings for proposal generation, interpretation, copilot, and finalize assist.
 
-## Frontend Test Plan
-- Component tests for upload, proposal approval gate, interpretation review actions
-- Integration tests for end-to-end page flow with mocked APIs
-- E2E tests:
-  - upload -> validate -> approve -> run -> review -> save
-  - dataset update -> rerun -> stale status refresh
+## Environment Variables
 
-## Frontend Definition of Done
-- All required states present: loading, empty, validation, success, failure
-- No analysis execution possible without explicit user approval
-- Every interpreted claim displays evidence link metadata
-- Session actions (save, compare, rerun) function correctly
-- Accessibility baseline: keyboard navigation and readable error messaging
+Create a `.env` file in `Frontend/` for local development:
+
+```env
+VITE_API_BASE_URL=http://localhost:5000/aggroso/api/v1
+```
+
+If unset, the app falls back to the production API URL defined in `src/lib/api.js`.
+
+## Local Development
+
+**Prerequisites:** Node.js 18+ and a running backend (see `../Backend/README.md`).
+
+```bash
+cd Frontend
+npm install
+npm run dev
+```
+
+The dev server starts at [http://localhost:5173](http://localhost:5173).
+
+## Scripts
+
+| Command | Description |
+| --- | --- |
+| `npm run dev` | Start Vite dev server (port 5173) |
+| `npm run build` | Production build to `dist/` |
+| `npm run preview` | Preview production build locally |
+| `npm run test` | Run Vitest once |
+| `npm run test:watch` | Run Vitest in watch mode |
+
+## API Integration
+
+All requests go through `src/lib/api.js`. Authenticated calls send `Authorization: Bearer <token>`.
+
+| Function | Method | Endpoint |
+| --- | --- | --- |
+| `register` | POST | `/auth/register` |
+| `login` | POST | `/auth/login` |
+| `getMe` | GET | `/auth/me` |
+| `ingestDataset` | POST | `/datasets/ingest` |
+| `reuploadDataset` | POST | `/datasets/:datasetId/reupload` |
+| `getDatasetProfile` | GET | `/datasets/:datasetId/profile` |
+| `getDatasetIssues` | GET | `/datasets/:datasetId/issues` |
+| `createProposals` | POST | `/analysis/proposals` |
+| `listProposals` | GET | `/analysis/proposals/:datasetId` |
+| `approveProposal` | POST | `/analysis/proposals/:proposalId/approve` |
+| `rejectProposal` | POST | `/analysis/proposals/:proposalId/reject` |
+| `runAnalysis` | POST | `/analysis/run` |
+| `saveSession` | POST | `/analysis/sessions/:sessionId/save` |
+| `updateSessionInterpretation` | PATCH | `/analysis/sessions/:sessionId/interpretation` |
+| `rerunSession` | POST | `/analysis/sessions/:sessionId/rerun` |
+| `listSessions` | GET | `/analysis/sessions` |
+| `getSession` | GET | `/analysis/sessions/:sessionId` |
+| `sessionCopilot` | POST | `/analysis/sessions/:sessionId/copilot` |
+| `sessionFinalizeAssist` | POST | `/analysis/sessions/:sessionId/finalize-assist` |
+
+## CSV Upload Flow
+
+1. User selects a CSV file; `parseCsvFile` parses it with PapaParse.
+2. `inferMapping` maps source headers to canonical sales-pipeline fields (`deal_id`, `deal_name`, `amount`, `stage`, `created_at`, `closed_at`, `owner`, `region`).
+3. User can override mappings in `UploadPanel`.
+4. Parsed records and mapping are sent to `POST /datasets/ingest` (or `/reupload` for updated versions).
+
+Sample data for testing is available at `../Backend/sample-data/sales_pipeline_sample.csv`.
+
+## Production Build
+
+```bash
+npm run build
+```
+
+Deploy the `dist/` folder to any static host (for example, Render static site). Set `VITE_API_BASE_URL` at build time to point to your deployed backend.
+
+**Live frontend:** [https://sales-pipeline-ai-h4qg.onrender.com](https://sales-pipeline-ai-h4qg.onrender.com)
+
+## Related Documentation
+
+- [Backend README](../Backend/README.md) — API, data models, and server setup
+- [Backend FLOW.md](../Backend/FLOW.md) — End-to-end backend workflow details
+- [Project README](../README.md) — Full-stack setup from local to production

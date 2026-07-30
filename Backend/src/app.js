@@ -6,11 +6,33 @@ const analysisRouter = require("./routes/analysis");
 
 const app = express();
 
-const allowedOrigin = process.env.CORS_ORIGIN || "https://sales-pipeline-ai-h4qg.onrender.com";
+const DEFAULT_ALLOWED_ORIGINS = [
+  "https://sales-pipeline-ai-h4qg.onrender.com",
+  "http://localhost:5173",
+  "http://127.0.0.1:5173",
+];
+
+function parseAllowedOrigins() {
+  const fromEnv = String(process.env.CORS_ORIGIN || "")
+    .split(",")
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+
+  return [...new Set([...DEFAULT_ALLOWED_ORIGINS, ...fromEnv])];
+}
+
+const allowedOrigins = parseAllowedOrigins();
 
 app.use(
   cors({
-    origin: allowedOrigin,
+    origin(origin, callback) {
+      if (!origin || allowedOrigins.includes(origin)) {
+        callback(null, true);
+        return;
+      }
+
+      callback(null, false);
+    },
     methods: ["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization"],
   })
