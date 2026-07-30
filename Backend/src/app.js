@@ -6,7 +6,7 @@ const analysisRouter = require("./routes/analysis");
 
 const app = express();
 
-const allowedOrigin = process.env.CORS_ORIGIN || "http://localhost:5173";
+const allowedOrigin = process.env.CORS_ORIGIN || "https://sales-pipeline-ai-h4qg.onrender.com";
 
 app.use(
   cors({

@@ -1,4 +1,5 @@
-const DEFAULT_BASE_URL = "http://localhost:5000/aggroso/api/v1";
+//const DEFAULT_BASE_URL = "http://localhost:5000/aggroso/api/v1";
+const DEFAULT_BASE_URL = " https://sales-pipeline-analysis.onrender.com/aggroso/api/v1";
 
 async function request(path, { method = "GET", token, body, baseUrl = DEFAULT_BASE_URL } = {}) {
   const response = await fetch(`${baseUrl}${path}`, {
